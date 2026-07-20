@@ -48,7 +48,7 @@ int main() {
         uint32_t seq = ntohl(*(uint32_t*)buf);
 
         sendto(out_fd, buf, n, 0, (struct sockaddr*)&relay, sizeof(relay));
- 
+        
         if (seq % 15 != 0) {
             sendto(out_fd, buf, n, 0, (struct sockaddr*)&relay, sizeof(relay));
         }

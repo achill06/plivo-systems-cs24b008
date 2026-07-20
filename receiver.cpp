@@ -48,7 +48,8 @@ int main() {
     player_addr.sin_port = htons(47020);
     player_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
 
-    uint8_t buf[2048];
+    alignas(64) uint8_t buf[2048];
+
     while (true) {
         ssize_t n = recvfrom(in_fd, buf, sizeof(buf), 0, nullptr, nullptr);
         if (n < 4) continue;
@@ -60,7 +61,6 @@ int main() {
             continue;
         }
 
-        // Cache the sequence number and forward the first arrival instantly
         rx_ring[idx].current_seq = seq;
         sendto(out_fd, buf, n, 0, (struct sockaddr*)&player_addr, sizeof(player_addr));
     }
