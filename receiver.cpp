@@ -15,35 +15,54 @@
  * at run end; a forever-loop is fine.
  */
 #include <arpa/inet.h>
-#include <stdio.h>
-#include <string.h>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <sys/socket.h>
+#include <netinet/in.h>
 #include <unistd.h>
 
-int main(void) {
+static constexpr uint32_t RING_SIZE = 2048;
+static constexpr uint32_t RING_MASK = RING_SIZE - 1;
+
+struct FrameSlot {
+    uint32_t current_seq = 0xFFFFFFFF;
+};
+
+static FrameSlot rx_ring[RING_SIZE];
+
+int main() {
     int in_fd = socket(AF_INET, SOCK_DGRAM, 0);
-    struct sockaddr_in in_addr = {0};
+    struct sockaddr_in in_addr{};
     in_addr.sin_family = AF_INET;
     in_addr.sin_port = htons(47002);
     in_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
-    if (bind(in_fd, (struct sockaddr *)&in_addr, sizeof in_addr) < 0) {
+    if (bind(in_fd, (struct sockaddr*)&in_addr, sizeof(in_addr)) < 0) {
         perror("bind 47002");
         return 1;
     }
 
     int out_fd = socket(AF_INET, SOCK_DGRAM, 0);
-    struct sockaddr_in player = {0};
-    player.sin_family = AF_INET;
-    player.sin_port = htons(47020);
-    player.sin_addr.s_addr = inet_addr("127.0.0.1");
+    struct sockaddr_in player_addr{};
+    player_addr.sin_family = AF_INET;
+    player_addr.sin_port = htons(47020);
+    player_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
 
-    unsigned char buf[2048];
-    for (;;) {
-        ssize_t n = recvfrom(in_fd, buf, sizeof buf, 0, NULL, NULL);
-        if (n <= 0) continue;
-        /* jitter buffer / reorder / recovery logic goes here */
-        sendto(out_fd, buf, (size_t)n, 0, (struct sockaddr *)&player,
-               sizeof player);
+    uint8_t buf[2048];
+    while (true) {
+        ssize_t n = recvfrom(in_fd, buf, sizeof(buf), 0, nullptr, nullptr);
+        if (n < 4) continue;
+
+        uint32_t seq = ntohl(*(uint32_t*)buf);
+        uint32_t idx = seq & RING_MASK;
+
+        if (rx_ring[idx].current_seq == seq) {
+            continue;
+        }
+
+        // Cache the sequence number and forward the first arrival instantly
+        rx_ring[idx].current_seq = seq;
+        sendto(out_fd, buf, n, 0, (struct sockaddr*)&player_addr, sizeof(player_addr));
     }
     return 0;
 }
